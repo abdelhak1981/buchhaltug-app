@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard - Buchhaltung{% endblock %}
+
+{% block content %}
+<div class="mb-8">
+  <h1 class="text-4xl font-bold dark:text-white mb-2">📈 Dashboard</h1>
+  <p class="text-gray-600 dark:text-gray-400">Willkommen zurück, <strong>{{ session.get('user') }}</strong>!</p>
+</div>
+
+<!-- KPI Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6 border-l-4 border-blue-500">
+    <div class="text-sm text-gray-600 dark:text-gray-400 font-semibold mb-2">💰 Ausgaben (Gesamt)</div>
+    <div id="ausgaben-total" class="text-3xl font-bold text-blue-600 dark:text-blue-400">0 €</div>
+    <div id="ausgaben-count" class="text-xs text-gray-500 dark:text-gray-400 mt-2">0 Transaktionen</div>
+  </div>
+  
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6 border-l-4 border-red-500">
+    <div class="text-sm text-gray-600 dark:text-gray-400 font-semibold mb-2">📄 Rechnungen (Offen)</div>
+    <div id="rechnungen-offen" class="text-3xl font-bold text-red-600 dark:text-red-400">0 €</div>
+    <div id="rechnungen-offen-count" class="text-xs text-gray-500 dark:text-gray-400 mt-2">Ausstehend</div>
+  </div>
+  
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6 border-l-4 border-green-500">
+    <div class="text-sm text-gray-600 dark:text-gray-400 font-semibold mb-2">✅ Rechnungen (Bezahlt)</div>
+    <div id="rechnungen-bezahlt" class="text-3xl font-bold text-green-600 dark:text-green-400">0 €</div>
+    <div class="text-xs text-gray-500 dark:text-gray-400 mt-2">Abgeschlossen</div>
+  </div>
+  
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6 border-l-4 border-purple-500">
+    <div class="text-sm text-gray-600 dark:text-gray-400 font-semibold mb-2">👥 Kontakte</div>
+    <div id="kontakte-count" class="text-3xl font-bold text-purple-600 dark:text-purple-400">0</div>
+    <div class="text-xs text-gray-500 dark:text-gray-400 mt-2">Verwaltungen</div>
+  </div>
+</div>
+
+<!-- Charts Section -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+    <h3 class="text-xl font-bold mb-4 dark:text-white">📊 Ausgaben nach Kategorie</h3>
+    <canvas id="kategorienChart"></canvas>
+  </div>
+  
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+    <h3 class="text-xl font-bold mb-4 dark:text-white">💹 Rechnungsstatus</h3>
+    <canvas id="statusChart"></canvas>
+  </div>
+</div>
+
+<script>
+  async function loadStats() {
+    try {
+      const res = await fetch('/api/stats');
+      const data = await res.json();
+      
+      // Update KPIs
+      document.getElementById('ausgaben-total').textContent = data.ausgaben_total.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
+      document.getElementById('ausgaben-count').textContent = data.ausgaben_count + ' Transaktionen';
+      document.getElementById('rechnungen-offen').textContent = data.rechnungen_offen.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
+      document.getElementById('rechnungen-bezahlt').textContent = data.rechnungen_bezahlt.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
+      
+      // Kategorien Chart
+      const kategorienCtx = document.getElementById('kategorienChart').getContext('2d');
+      new Chart(kategorienCtx, {
+        type: 'doughnut',
+        data: {
+          labels: data.kategorien.map(k => k.name),
+          datasets: [{
+            data: data.kategorien.map(k => k.value),
+            backgroundColor: ['#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899'],
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { labels: { color: window.matchMedia('(prefers-color-scheme: dark)').matches ? '#E5E7EB' : '#000' } }
+          }
+        }
+      });
+      
+      // Status Chart
+      const statusCtx = document.getElementById('statusChart').getContext('2d');
+      new Chart(statusCtx, {
+        type: 'bar',
+        data: {
+          labels: ['Offen', 'Bezahlt'],
+          datasets: [{
+            label: 'Rechnungen (€)',
+            data: [data.rechnungen_offen, data.rechnungen_bezahlt],
+            backgroundColor: ['#EF4444', '#10B981'],
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: { 
+              ticks: { color: window.matchMedia('(prefers-color-scheme: dark)').matches ? '#E5E7EB' : '#000' }
+            },
+            x: {
+              ticks: { color: window.matchMedia('(prefers-color-scheme: dark)').matches ? '#E5E7EB' : '#000' }
+            }
+          },
+          plugins: {
+            legend: { labels: { color: window.matchMedia('(prefers-color-scheme: dark)').matches ? '#E5E7EB' : '#000' } }
+          }
+        }
+      });
+      
+      // Kontakte laden
+      const kontakte = await fetch('/api/kontakte').then(r => r.json());
+      document.getElementById('kontakte-count').textContent = kontakte.length;
+    } catch (e) {
+      console.error('Error loading stats:', e);
+    }
+  }
+  
+  loadStats();
+</script>
+{% endblock %}

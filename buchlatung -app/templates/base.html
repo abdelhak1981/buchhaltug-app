@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="de" class="scroll-smooth">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}Handwerk Buchhaltung{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <style>
+    * { font-family: 'Inter', sans-serif; }
+    html.dark { color-scheme: dark; }
+  </style>
+  <script>
+    if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  </script>
+</head>
+<body class="bg-white text-gray-900 dark:bg-slate-950 dark:text-white">
+  
+  <div class="flex h-screen overflow-hidden">
+    <!-- Sidebar -->
+    <aside class="w-64 bg-gradient-to-b from-blue-600 to-blue-700 dark:from-slate-800 dark:to-slate-900 text-white shadow-lg overflow-y-auto">
+      <div class="p-6 border-b border-blue-500 dark:border-slate-700">
+        <h1 class="text-2xl font-bold">📊 Buchhaltung</h1>
+        <p class="text-blue-100 dark:text-gray-400 text-sm">Handwerk Manager</p>
+      </div>
+      
+      <nav class="mt-8 space-y-2 px-4 pb-32">
+        <a href="{{ url_for('dashboard') }}" class="block px-4 py-3 rounded-lg hover:bg-blue-500 dark:hover:bg-slate-700 transition-all {% if request.endpoint == 'dashboard' %}bg-blue-500 dark:bg-slate-700{% endif %}">
+          📈 Dashboard
+        </a>
+        <a href="{{ url_for('ausgaben') }}" class="block px-4 py-3 rounded-lg hover:bg-blue-500 dark:hover:bg-slate-700 transition-all {% if request.endpoint == 'ausgaben' %}bg-blue-500 dark:bg-slate-700{% endif %}">
+          💰 Ausgaben
+        </a>
+        <a href="{{ url_for('rechnungen') }}" class="block px-4 py-3 rounded-lg hover:bg-blue-500 dark:hover:bg-slate-700 transition-all {% if request.endpoint == 'rechnungen' %}bg-blue-500 dark:bg-slate-700{% endif %}">
+          📄 Rechnungen
+        </a>
+        <a href="{{ url_for('kontakte') }}" class="block px-4 py-3 rounded-lg hover:bg-blue-500 dark:hover:bg-slate-700 transition-all {% if request.endpoint == 'kontakte' %}bg-blue-500 dark:bg-slate-700{% endif %}">
+          👥 Kontakte
+        </a>
+        <a href="{{ url_for('berichte') }}" class="block px-4 py-3 rounded-lg hover:bg-blue-500 dark:hover:bg-slate-700 transition-all {% if request.endpoint == 'berichte' %}bg-blue-500 dark:bg-slate-700{% endif %}">
+          📊 Berichte
+        </a>
+        <a href="{{ url_for('lohnbuchhaltung') }}" class="block px-4 py-3 rounded-lg hover:bg-blue-500 dark:hover:bg-slate-700 transition-all {% if request.endpoint == 'lohnbuchhaltung' %}bg-blue-500 dark:bg-slate-700{% endif %}">
+          💼 Lohnbuchhaltung
+        </a>
+      </nav>
+      
+      <div class="absolute bottom-0 left-0 right-0 w-64 p-4 border-t border-blue-500 dark:border-slate-700 bg-blue-700 dark:bg-slate-800">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <span class="text-sm font-semibold">🌓 Dark</span>
+          <button id="darkModeToggle" onclick="toggleDarkMode()" class="bg-white dark:bg-slate-600 rounded-full p-1 transition-all">
+            <span id="darkIcon" class="inline-block text-lg">🌙</span>
+          </button>
+        </div>
+        <hr class="border-blue-500 dark:border-slate-600 mb-3">
+        <div class="text-xs text-blue-100 dark:text-gray-400 mb-2 truncate">{{ session.get('user') }}</div>
+        <a href="{{ url_for('logout') }}" class="block bg-red-500 hover:bg-red-600 text-white text-center px-3 py-2 rounded-lg transition-all text-sm font-semibold">
+          Logout
+        </a>
+      </div>
+    </aside>
+    
+    <!-- Main Content -->
+    <main class="flex-1 overflow-auto bg-gray-50 dark:bg-slate-900">
+      <div class="p-8">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="mb-6 space-y-2">
+              {% for category, msg in messages %}
+                <div class="p-4 rounded-lg border {% if category=='success' %}bg-green-50 dark:bg-green-900 border-green-200 dark:border-green-700 text-green-800 dark:text-green-100{% elif category=='error' %}bg-red-50 dark:bg-red-900 border-red-200 dark:border-red-700 text-red-800 dark:text-red-100{% else %}bg-blue-50 dark:bg-blue-900 border-blue-200 dark:border-blue-700 text-blue-800 dark:text-blue-100{% endif %}">
+                  {{ msg }}
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+        
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function toggleDarkMode() {
+      document.documentElement.classList.toggle('dark');
+      localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+      document.getElementById('darkIcon').textContent = document.documentElement.classList.contains('dark') ? '☀️' : '🌙';
+    }
+    
+    function showToast(message, type = 'success') {
+      const toast = document.createElement('div');
+      toast.className = `fixed bottom-4 right-4 px-6 py-3 rounded-lg text-white font-semibold z-50 ${
+        type === 'success' ? 'bg-green-500' : type === 'error' ? 'bg-red-500' : 'bg-blue-500'
+      } shadow-lg`;
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+  </script>
+</body>
+</html>

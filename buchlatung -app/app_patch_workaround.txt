@@ -1,0 +1,1 @@
+Insert static images endpoint after ai_frequent_kategorien

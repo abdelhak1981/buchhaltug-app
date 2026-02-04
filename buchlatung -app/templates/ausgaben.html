@@ -1,0 +1,224 @@
+{% extends 'base.html' %}
+{% block title %}Ausgaben - Buchhaltung{% endblock %}
+
+{% block content %}
+<div class="mb-8">
+  <h1 class="text-4xl font-bold dark:text-white mb-2">💰 Ausgabenverwaltung</h1>
+  <p class="text-gray-600 dark:text-gray-400">Erfassen und verwalten Sie alle Geschäftsausgaben mit KI-Unterstützung.</p>
+</div>
+
+<!-- Add Form -->
+<div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6 mb-8">
+  <h3 class="text-2xl font-bold mb-4 dark:text-white">➕ Neue Ausgabe</h3>
+  
+  <!-- Smart Suggestions -->
+  <div class="mb-4 p-4 bg-blue-50 dark:bg-blue-900 rounded-lg border border-blue-200 dark:border-blue-700">
+    <p class="text-sm font-semibold text-blue-800 dark:text-blue-200 mb-2">💡 Häufig verwendete Kategorien:</p>
+    <div id="frequentKategorien" class="flex flex-wrap gap-2"></div>
+  </div>
+  
+  <!-- Duplicate Warning -->
+  <div id="duplicateWarning" class="mb-4 p-3 bg-yellow-50 dark:bg-yellow-900 border border-yellow-200 dark:border-yellow-700 rounded-lg hidden">
+    <span class="text-yellow-800 dark:text-yellow-200">⚠️ Ähnliche Ausgabe existiert bereits!</span>
+  </div>
+  
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-4">
+    <div class="relative">
+      <input id="kat" type="text" placeholder="Kategorie (KI Vorschlag)" class="w-full px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white" oninput="updateKategorieVorschlaege(this.value)">
+      <div id="kategorieVorschlaege" class="absolute top-full left-0 right-0 bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded mt-1 hidden z-50 max-h-24 overflow-y-auto shadow-lg"></div>
+    </div>
+    <input id="betrag" type="number" step="0.01" placeholder="Betrag (€)" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+    <input id="datum" type="date" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+    <input id="desc" type="text" placeholder="Beschreibung (für KI-Analyse)" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white" oninput="analyzeAusgabe()">
+    <button onclick="addAusgabe()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded font-semibold transition-all">💾 Speichern</button>
+  </div>
+</div>
+
+<!-- Ausgaben Tabelle -->
+<div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+  <h3 class="text-2xl font-bold mb-4 dark:text-white">📋 Ausgaben-Liste</h3>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-100 dark:bg-slate-700 border-b dark:border-slate-600">
+        <tr>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">ID</th>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">📁 Kategorie</th>
+          <th class="text-right px-4 py-3 font-semibold dark:text-white">💵 Betrag</th>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">📅 Datum</th>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">📝 Beschreibung</th>
+          <th class="text-center px-4 py-3 font-semibold dark:text-white">Aktionen</th>
+        </tr>
+      </thead>
+      <tbody id="ausgabenTable" class="divide-y dark:divide-slate-600">
+        <tr class="hover:bg-gray-50 dark:hover:bg-slate-700">
+          <td colspan="6" class="text-center py-8 text-gray-500 dark:text-gray-400">⏳ Lädt...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  async function loadAusgaben() {
+    try {
+      const res = await fetch('/api/ausgaben');
+      const ausgaben = await res.json();
+      
+      const tbody = document.getElementById('ausgabenTable');
+      if (ausgaben.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-gray-500 dark:text-gray-400">Keine Ausgaben vorhanden</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = ausgaben.map(a => `
+        <tr class="hover:bg-gray-50 dark:hover:bg-slate-700">
+          <td class="px-4 py-3 dark:text-white">${a.id}</td>
+          <td class="px-4 py-3 dark:text-white"><strong>${a.kategorie}</strong></td>
+          <td class="px-4 py-3 text-right dark:text-white"><span class="bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-100 px-2 py-1 rounded">${a.betrag.toFixed(2)} €</span></td>
+          <td class="px-4 py-3 dark:text-white">${a.datum}</td>
+          <td class="px-4 py-3 dark:text-gray-300">${a.beschreibung || '-'}</td>
+          <td class="px-4 py-3 text-center">
+            <button onclick="deleteAusgabe(${a.id})" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded text-sm transition-all">🗑️ Löschen</button>
+          </td>
+        </tr>
+      `).join('');
+          </td>
+        </tr>
+      `).join('');
+    } catch (e) {
+      console.error('Error:', e);
+    }
+  }
+  
+  // KI: Kategorisierung & Duplikat-Erkennung
+  async function analyzeAusgabe() {
+    const desc = document.getElementById('desc').value;
+    const betrag = document.getElementById('betrag').value;
+    const datum = document.getElementById('datum').value;
+    
+    if (!desc || desc.length < 3) return;
+    
+    try {
+      const res = await fetch('/api/ai/categorize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ beschreibung: desc, betrag, datum })
+      });
+      const data = await res.json();
+      
+      document.getElementById('kat').value = data.primary_suggestion;
+      
+      if (data.is_duplicate) {
+        document.getElementById('duplicateWarning').classList.remove('hidden');
+      } else {
+        document.getElementById('duplicateWarning').classList.add('hidden');
+      }
+    } catch (e) {}
+  }
+  
+  // KI: Kategorie Auto-Complete
+  async function updateKategorieVorschlaege(query) {
+    const suggestDiv = document.getElementById('kategorieVorschlaege');
+    
+    if (query.length < 2) {
+      suggestDiv.classList.add('hidden');
+      return;
+    }
+    
+    try {
+      const res = await fetch('/api/ai/categorize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ beschreibung: query })
+      });
+      const data = await res.json();
+      
+      suggestDiv.innerHTML = data.suggestions.map(s => `
+        <div onclick="selectKategorie('${s}')" class="px-4 py-2 hover:bg-blue-500 dark:hover:bg-blue-600 cursor-pointer text-gray-700 dark:text-white">
+          📁 ${s}
+        </div>
+      `).join('');
+      suggestDiv.classList.remove('hidden');
+    } catch (e) {}
+  }
+  
+  function selectKategorie(kat) {
+    document.getElementById('kat').value = kat;
+    document.getElementById('kategorieVorschlaege').classList.add('hidden');
+  }
+  
+  // KI: Häufige Kategorien laden
+  async function loadFrequentKategorien() {
+    try {
+      const res = await fetch('/api/ai/frequent-kategorien');
+      const kategorien = await res.json();
+      
+      const container = document.getElementById('frequentKategorien');
+      if (kategorien.length === 0) {
+        container.innerHTML = '<span class="text-gray-500">Noch keine Daten vorhanden</span>';
+        return;
+      }
+      
+      container.innerHTML = kategorien.map(k => `
+        <button onclick="selectKategorie('${k.kategorie}')" class="px-3 py-1 bg-blue-200 dark:bg-blue-700 text-blue-800 dark:text-blue-100 rounded-full text-sm hover:bg-blue-300 dark:hover:bg-blue-600 transition-all">
+          ${k.kategorie} (${k.cnt}x)
+        </button>
+      `).join('');
+    } catch (e) {}
+  }
+  
+  
+  // Auto-Datum auf heute setzen
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('datum').value = new Date().toISOString().split('T')[0];
+    loadFrequentKategorien();
+  });
+  
+  async function addAusgabe() {
+    const kat = document.getElementById('kat').value;
+    const betrag = document.getElementById('betrag').value;
+    const datum = document.getElementById('datum').value;
+    const desc = document.getElementById('desc').value;
+    
+    if (!kat || !betrag || !datum) {
+      showToast('Bitte alle Pflichtfelder ausfüllen', 'error');
+      return;
+    }
+    
+    try {
+      const res = await fetch('/api/ausgaben', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kategorie: kat, betrag, datum, beschreibung: desc })
+      });
+      
+      if (res.ok) {
+        showToast('✅ Ausgabe gespeichert!', 'success');
+        document.getElementById('kat').value = '';
+        document.getElementById('betrag').value = '';
+        document.getElementById('datum').value = new Date().toISOString().split('T')[0];
+        document.getElementById('desc').value = '';
+        document.getElementById('duplicateWarning').classList.add('hidden');
+        loadAusgaben();
+        loadFrequentKategorien();
+      }
+    } catch (e) {
+      showToast('Fehler beim Speichern', 'error');
+    }
+  }
+  
+  async function deleteAusgabe(id) {
+    if (!confirm('Wirklich löschen?')) return;
+    try {
+      await fetch(`/api/ausgaben?id=${id}`, { method: 'DELETE' });
+      showToast('✅ Ausgabe gelöscht!', 'success');
+      loadAusgaben();
+    } catch (e) {
+      showToast('Fehler beim Löschen', 'error');
+    }
+  }
+  
+  loadAusgaben();
+  setInterval(loadAusgaben, 5000);
+</script>
+{% endblock %}

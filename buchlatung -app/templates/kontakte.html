@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block title %}Kontakte - Buchhaltung{% endblock %}
+
+{% block content %}
+<div class="mb-8">
+  <h1 class="text-4xl font-bold dark:text-white mb-2">👥 Kontaktverwaltung</h1>
+  <p class="text-gray-600 dark:text-gray-400">Verwalten Sie Ihre geschäftlichen Kontakte und Kundendaten.</p>
+</div>
+
+<!-- Add Form -->
+<div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6 mb-8">
+  <h3 class="text-2xl font-bold mb-4 dark:text-white">➕ Neuer Kontakt</h3>
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-4">
+    <input id="kt-name" type="text" placeholder="Name" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+    <input id="kt-email" type="email" placeholder="E-Mail" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+    <input id="kt-telefon" type="tel" placeholder="Telefon" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+    <input id="kt-adresse" type="text" placeholder="Adresse" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white">
+    <button onclick="addKontakt()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded font-semibold transition-all">💾 Speichern</button>
+  </div>
+</div>
+
+<!-- Kontakte Grid/Tabelle -->
+<div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+  <h3 class="text-2xl font-bold mb-4 dark:text-white">📋 Kontakte-Liste</h3>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-100 dark:bg-slate-700 border-b dark:border-slate-600">
+        <tr>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">ID</th>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">👤 Name</th>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">📧 E-Mail</th>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">📞 Telefon</th>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">🏠 Adresse</th>
+          <th class="text-center px-4 py-3 font-semibold dark:text-white">Aktionen</th>
+        </tr>
+      </thead>
+      <tbody id="kontakteTable" class="divide-y dark:divide-slate-600">
+        <tr class="hover:bg-gray-50 dark:hover:bg-slate-700">
+          <td colspan="6" class="text-center py-8 text-gray-500 dark:text-gray-400">⏳ Lädt...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  async function loadKontakte() {
+    try {
+      const res = await fetch('/api/kontakte');
+      const kontakte = await res.json();
+      
+      const tbody = document.getElementById('kontakteTable');
+      if (kontakte.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-gray-500 dark:text-gray-400">Keine Kontakte vorhanden</td></tr>';
+        return;
+      }
+      
+      tbody.innerHTML = kontakte.map(k => `
+        <tr class="hover:bg-gray-50 dark:hover:bg-slate-700">
+          <td class="px-4 py-3 dark:text-white">${k.id}</td>
+          <td class="px-4 py-3 dark:text-white font-semibold">${k.name}</td>
+          <td class="px-4 py-3 dark:text-blue-400"><a href="mailto:${k.email}">${k.email || '-'}</a></td>
+          <td class="px-4 py-3 dark:text-white"><a href="tel:${k.telefon}">${k.telefon || '-'}</a></td>
+          <td class="px-4 py-3 dark:text-gray-300">${k.adresse || '-'}</td>
+          <td class="px-4 py-3 text-center">
+            <button onclick="deleteKontakt(${k.id})" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded text-sm transition-all">🗑️ Löschen</button>
+          </td>
+        </tr>
+      `).join('');
+    } catch (e) {
+      console.error('Error:', e);
+    }
+  }
+  
+  async function addKontakt() {
+    const name = document.getElementById('kt-name').value;
+    const email = document.getElementById('kt-email').value;
+    const telefon = document.getElementById('kt-telefon').value;
+    const adresse = document.getElementById('kt-adresse').value;
+    
+    if (!name) {
+      showToast('Bitte Namen eingeben', 'error');
+      return;
+    }
+    
+    try {
+      const res = await fetch('/api/kontakte', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, telefon, adresse })
+      });
+      
+      if (res.ok) {
+        showToast('✅ Kontakt gespeichert!', 'success');
+        document.getElementById('kt-name').value = '';
+        document.getElementById('kt-email').value = '';
+        document.getElementById('kt-telefon').value = '';
+        document.getElementById('kt-adresse').value = '';
+        loadKontakte();
+      }
+    } catch (e) {
+      showToast('Fehler beim Speichern', 'error');
+    }
+  }
+  
+  async function deleteKontakt(id) {
+    if (!confirm('Wirklich löschen?')) return;
+    try {
+      await fetch(`/api/kontakte?id=${id}`, { method: 'DELETE' });
+      showToast('✅ Kontakt gelöscht!', 'success');
+      loadKontakte();
+    } catch (e) {
+      showToast('Fehler beim Löschen', 'error');
+    }
+  }
+  
+  loadKontakte();
+  setInterval(loadKontakte, 5000);
+</script>
+{% endblock %}

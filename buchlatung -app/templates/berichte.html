@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+{% block title %}Berichte - Buchhaltung{% endblock %}
+
+{% block content %}
+<div class="mb-8">
+  <h1 class="text-4xl font-bold dark:text-white mb-2">📊 Berichte & Statistiken</h1>
+  <p class="text-gray-600 dark:text-gray-400">Übersicht über Ihre Geschäftsaktivitäten und Kennzahlen.</p>
+</div>
+
+<!-- Filter Section -->
+<div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6 mb-8">
+  <h3 class="text-xl font-bold mb-4 dark:text-white">🔍 Filter</h3>
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <select id="filterKategorie" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white" onchange="updateReports()">
+      <option value="">-- Alle Kategorien --</option>
+    </select>
+    <input type="date" id="filterDatumVon" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white" onchange="updateReports()" placeholder="Von">
+    <input type="date" id="filterDatumBis" class="px-4 py-2 rounded border dark:bg-slate-700 dark:border-slate-600 dark:text-white" onchange="updateReports()" placeholder="Bis">
+  </div>
+</div>
+
+<!-- Report Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+    <div class="text-sm text-gray-600 dark:text-gray-400 font-semibold mb-2">💰 Summe Ausgaben</div>
+    <div id="summeAusgaben" class="text-3xl font-bold text-blue-600 dark:text-blue-400">0 €</div>
+  </div>
+  
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+    <div class="text-sm text-gray-600 dark:text-gray-400 font-semibold mb-2">📄 Durchschnitt pro Rechnung</div>
+    <div id="durchschnittRechnung" class="text-3xl font-bold text-green-600 dark:text-green-400">0 €</div>
+  </div>
+  
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+    <div class="text-sm text-gray-600 dark:text-gray-400 font-semibold mb-2">⏳ Offene Forderungen</div>
+    <div id="offeneForderungen" class="text-3xl font-bold text-red-600 dark:text-red-400">0 €</div>
+  </div>
+</div>
+
+<!-- Charts -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+    <h3 class="text-xl font-bold mb-4 dark:text-white">📈 Ausgaben Trend</h3>
+    <canvas id="trendChart"></canvas>
+  </div>
+  
+  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+    <h3 class="text-xl font-bold mb-4 dark:text-white">🥧 Top Kategorien</h3>
+    <canvas id="topKategorienChart"></canvas>
+  </div>
+</div>
+
+<!-- Detaillierte Tabelle -->
+<div class="bg-white dark:bg-slate-800 rounded-lg shadow-lg p-6">
+  <h3 class="text-xl font-bold mb-4 dark:text-white">📋 Ausgaben-Bericht</h3>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead class="bg-gray-100 dark:bg-slate-700 border-b dark:border-slate-600">
+        <tr>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">📅 Datum</th>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">📁 Kategorie</th>
+          <th class="text-right px-4 py-3 font-semibold dark:text-white">💵 Betrag</th>
+          <th class="text-left px-4 py-3 font-semibold dark:text-white">📝 Beschreibung</th>
+        </tr>
+      </thead>
+      <tbody id="berichteTable" class="divide-y dark:divide-slate-600">
+        <tr><td colspan="4" class="text-center py-8 text-gray-500 dark:text-gray-400">⏳ Lädt...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  let allAusgaben = [];
+  
+  async function loadReportData() {
+    try {
+      const res = await fetch('/api/ausgaben');
+      allAusgaben = await res.json();
+      
+      // Kategorien für Filter laden
+      const kategorien = [...new Set(allAusgaben.map(a => a.kategorie))];
+      const select = document.getElementById('filterKategorie');
+      kategorien.forEach(k => {
+        const opt = document.createElement('option');
+        opt.value = k;
+        opt.textContent = k;
+        select.appendChild(opt);
+      });
+      
+      updateReports();
+    } catch (e) {
+      console.error('Error:', e);
+    }
+  }
+  
+  function filterAusgaben() {
+    const kat = document.getElementById('filterKategorie').value;
+    const datumVon = document.getElementById('filterDatumVon').value;
+    const datumBis = document.getElementById('filterDatumBis').value;
+    
+    return allAusgaben.filter(a => {
+      if (kat && a.kategorie !== kat) return false;
+      if (datumVon && a.datum < datumVon) return false;
+      if (datumBis && a.datum > datumBis) return false;
+      return true;
+    });
+  }
+  
+  async function updateReports() {
+    const filtered = filterAusgaben();
+    
+    // Summen berechnen
+    const summe = filtered.reduce((sum, a) => sum + a.betrag, 0);
+    document.getElementById('summeAusgaben').textContent = summe.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
+    
+    // Durchschnitt Rechnung
+    try {
+      const rechRes = await fetch('/api/rechnungen');
+      const rechnungen = await rechRes.json();
+      const avg = rechnungen.length > 0 ? rechnungen.reduce((sum, r) => sum + r.betrag, 0) / rechnungen.length : 0;
+      document.getElementById('durchschnittRechnung').textContent = avg.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
+      
+      // Offene Forderungen
+      const offen = rechnungen.filter(r => r.status === 'offen').reduce((sum, r) => sum + r.betrag, 0);
+      document.getElementById('offeneForderungen').textContent = offen.toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
+    } catch (e) {}
+    
+    // Tabelle aktualisieren
+    const tbody = document.getElementById('berichteTable');
+    tbody.innerHTML = filtered.map(a => `
+      <tr class="hover:bg-gray-50 dark:hover:bg-slate-700">
+        <td class="px-4 py-3 dark:text-white">${a.datum}</td>
+        <td class="px-4 py-3 dark:text-white"><strong>${a.kategorie}</strong></td>
+        <td class="px-4 py-3 text-right dark:text-white">${a.betrag.toFixed(2)} €</td>
+        <td class="px-4 py-3 dark:text-gray-300">${a.beschreibung || '-'}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" class="text-center py-4 text-gray-500">Keine Daten</td></tr>';
+  }
+  
+  loadReportData();
+</script>
+{% endblock %}
